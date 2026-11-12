@@ -3,8 +3,7 @@
 ![JavaScript](https://img.shields.io/badge/JavaScript-F7DF1E?logo=javascript&logoColor=black)
 ![Node.js](https://img.shields.io/badge/Node.js-43853D?logo=node.js&logoColor=white)
 ![Express](https://img.shields.io/badge/Express-000000?logo=express&logoColor=white)
-![Azure](https://img.shields.io/badge/Azure-0078D4?logo=microsoftazure&logoColor=white)
-![Azure SQL](https://img.shields.io/badge/Azure%20SQL-0089D6?logo=microsoftsqlserver&logoColor=white)
+![Neon](https://img.shields.io/badge/Neon_PostgreSQL-00E699?logo=neon&logoColor=black)
 ![HTML5](https://img.shields.io/badge/HTML5-E34F26?logo=html5&logoColor=white)
 ![CSS3](https://img.shields.io/badge/CSS3-1572B6?logo=css3&logoColor=white)
 ![VS Code](https://img.shields.io/badge/VS%20Code-007ACC?logo=visualstudiocode&logoColor=white)
@@ -21,19 +20,19 @@
 
 ## Beskrivning
 
-Task Track är en komplett fullstack-applikation för att hantera personliga uppgifter (to-dos). Backend är byggd i Express (Node.js) och använder Azure SQL Database för lagring av användare och uppgifter. Frontend är en ren HTML/CSS/JS-klient som körs som statisk resurs på Azure Web App. Systemet stödjer inloggning/utloggning, skapande/redigering/borttagning av uppgifter, markering som klara, sortering, kategorier och deadlines med visuella varningar när 1 dag eller 1 timme återstår.
+Task Track är en komplett fullstack-applikation för att hantera personliga uppgifter (to-dos). Backend är byggd i Express (Node.js) och använder Neon PostgreSQL för lagring av användare och uppgifter. Frontend är en ren HTML/CSS/JS-klient som serveras av Express. Systemet stödjer inloggning/utloggning, skapande/redigering/borttagning av uppgifter, markering som klara, sortering, kategorier och deadlines med visuella varningar när 1 dag eller 1 timme återstår.
 
-**Arkitektur och Azure-integration:**
+**Arkitektur och drift:**
 
-- **Databas:** Alla användare och uppgifter lagras i en Azure SQL Database istället för lokala JSON-filer.
-- **Miljövariabler:** Hemligheter som `SESSIONSECRET` och `SQL_CONNECTION_STRING` läses från applikationens miljövariabler (Azure Web App App Settings eller lokal `.env`-fil).
-- **Deployment:** Applikationen är anpassad för Azure Web App och kan deployas automatiskt med `Deploy.ps1` (PowerShell-script) som zippar och laddar upp koden.
+- **Databas:** Användare och uppgifter lagras i Neon PostgreSQL via `pg`.
+- **Miljövariabler:** `SESSIONSECRET` och `DATABASE_URL` läses från applikationens miljövariabler eller en lokal `.env`-fil.
+- **Deployment:** Applikationen kan driftsättas som en Render Web Service.
 - **Sessions:** Sessionscookies används för autentisering. API:t är uppdelat i auth-endpoints och tasks-endpoints. Frontenden kommunicerar med API:t via fetch-anrop och renderar listor, formulär och notifieringar direkt i DOM.
 
 **Backend-exponering:**
 
-- Autentisering (`/api/auth/*`): Registrering hashar lösenord med bcryptjs (cost 10) och sparar användare i Azure SQL. Inloggning verifierar hash och sätter en sessionscookie (`sid`). Utloggning tar bort sessionen. `GET /api/auth/me` returnerar inloggad användare eller `401` om ingen session finns.
-- Uppgifter (`/api/tasks`): Alla endpoints är skyddade bakom session. Uppgifterna sparas per användare i tabellen `tasks` i Azure SQL. Skapa (`POST`) kräver minst `taskText`. Uppdatera (`PATCH /:id`) validerar fält: `priority` måste vara en av `Low|Medium|High`, `category` en av `Private|Work|School|No Category`, och `deadline` måste följa formatet `YYYY-MM-DDTHH:MM` eller vara `null`. Borttagning (`DELETE /:id`) tar bort uppgiften.
+- Autentisering (`/api/auth/*`): Registrering hashar lösenord med bcryptjs (cost 10) och sparar användare i PostgreSQL. Inloggning verifierar hash och sätter en sessionscookie (`sid`). Utloggning tar bort sessionen. `GET /api/auth/me` returnerar inloggad användare eller `401` om ingen session finns.
+- Uppgifter (`/api/tasks`): Alla endpoints är skyddade bakom session. Uppgifterna sparas per användare i tabellen `tasks` i PostgreSQL. Skapa (`POST`) kräver minst `taskText`. Uppdatera (`PATCH /:id`) validerar fält: `priority` måste vara en av `Low|Medium|High`, `category` en av `Private|Work|School|No Category`, och `deadline` måste följa formatet `YYYY-MM-DDTHH:MM` eller vara `null`. Borttagning (`DELETE /:id`) tar bort uppgiften.
 
 Frontenden (under `public/`) presenterar ett enkelt UI:
 
@@ -51,7 +50,6 @@ Task-Track/
 ├─ package.json
 ├─ README.md
 ├─ server.js
-├─ Deploy.ps1
 ├─ public/
 │  ├─ 404.html
 │  ├─ about.html
@@ -63,7 +61,7 @@ Task-Track/
 
 ## English Summary
 
-Task Track is a `Node.js` and `Express` app with a static frontend. Users can register/login, then create, edit, delete and mark tasks as done. All data is stored in Azure SQL Database. Secrets are managed via environment variables (App Settings in Azure Web App or a local `.env` file).
+Task Track is a `Node.js` and `Express` app with a static frontend. Users can register/login, then create, edit, delete and mark tasks as done. All data is stored in Neon PostgreSQL. Secrets are managed via environment variables or a local `.env` file.
 
 ## Lokal utveckling
 
@@ -71,15 +69,15 @@ För att köra projektet lokalt måste du skapa en `.env`-fil i projektroten med
 
 ```env
 SESSIONSECRET=din-super-hemliga-sträng
-SQL_CONNECTION_STRING=Server=tcp:task-track-server.database.windows.net,1433;Initial Catalog=Task-Track-DB;Persist Security Info=False;User ID=Task-Track-Admin;Password=DITT_LÖSENORD;MultipleActiveResultSets=False;Encrypt=True;TrustServerCertificate=False;Connection Timeout=30;
+DATABASE_URL=postgresql://USER:PASSWORD@HOST/DATABASE?sslmode=require
 ```
 
-Byt ut värdena mot dina egna. Dessa variabler krävs för att backend ska starta lokalt.
+Använd Neon connection string som `DATABASE_URL` och en egen lång, slumpmässig `SESSIONSECRET`. Dessa variabler krävs för att backend ska starta lokalt.
 
 Run locally:
 
 ```bash
-cd Task-Track-Azure
+cd Task-Track
 npm install
 npm run dev
 ```
@@ -90,19 +88,13 @@ Or start without nodemon:
 npm start
 ```
 
-**Deploy to Azure Web App:**
+**Deploy to Render:**
 
-1. Se till att Azure-resurser är skapade: SQL Database och Web App.
-2. Ställ in följande App Settings (miljövariabler) i Azure Web App:
-   - `SESSIONSECRET` – din hemliga sessionsnyckel
-   - `SQL_CONNECTION_STRING` – anslutningssträngen till Azure SQL Database
-3. Kör deploymentscriptet:
-
-```powershell
-./Deploy.ps1
-```
-
-Scriptet packar och laddar upp koden till din Azure Web App.
+1. Skapa en Web Service från Git-repositoryt och använd `npm install` som build command och `npm start` som start command.
+2. Lägg till följande environment variables i Render:
+   - `DATABASE_URL` – Neon PostgreSQL connection string (inkludera `sslmode=require`)
+   - `SESSIONSECRET` – en lång, slumpmässig sessionsnyckel
+3. Render tillhandahåller `PORT` automatiskt. Sätt `NODE_ENV=production` för säkra sessionscookies.
 
 ## Huvudmeny
 
@@ -126,7 +118,7 @@ Status visas i UI:t: antal uppgifter totalt, antal klara, samt visualisering av 
 ## Funktioner
 
 - Autentisering: Registrering, inloggning, utloggning via sessionscookies
-- Per-användarlagring: Uppgifter sparas i Azure SQL Database
+- Per-användarlagring: Uppgifter sparas i Neon PostgreSQL
 - CRUD för uppgifter: Skapa, hämta, uppdatera (text, done, deadline, kategori, prioritet), ta bort
 - Deadlines: Varningar för ≤1 dag kvar, ≤1 timme kvar, och utgången deadline (Expired!)
 - Sortering och räkning: Antal totalt/klara; sortera efter ID/prioritet/kategori eller deadline
@@ -181,14 +173,15 @@ Uppgifter (kräver inloggning)
 - PATCH /api/tasks/:id – Uppdaterar uppgift (done, text, deadline, kategori, prioritet)
 - DELETE /api/tasks/:id – Raderar uppgift
 
-## Databasstruktur (Azure SQL)
+## Databasstruktur (PostgreSQL)
 
-Alla användare och uppgifter lagras i Azure SQL Database med två tabeller:
+Tabellerna skapas automatiskt vid första körning:
 
-- **users**: id (PK), username (unik), passwordHash
-- **tasks**: id (PK), userId (FK), taskText, priority, deadline, category, done
+- **users**: `id` (PK), `username` (unik), `passwordHash`
+- **tasks**: `id` (PK), `userId` (FK), `taskText`, `priority`, `deadline`, `category`, `done`
+- **remember_tokens**: `id` (PK), `userId` (FK), `token`, `expiresAt`
 
-Tabellerna skapas automatiskt vid första körning om de inte finns.
+Foreign keys cascade-delete tasks and remember tokens when a user is deleted.
 
 ## Utvecklare
 
@@ -198,7 +191,7 @@ Alaa Alsous
 
 - Språk: JavaScript
 - Plattform: Node.js / Express; Frontend: HTML/CSS/JS
-- Databas: Azure SQL Database
-- Hemligheter: Azure Web App App Settings (miljövariabler)
-- Deployment: Azure Web App, PowerShell (Deploy.ps1)
+- Databas: Neon PostgreSQL
+- Hemligheter: Render environment variables eller lokal `.env`-fil
+- Deployment: Render Web Service
 - Verktyg: VS Code, Nodemon
