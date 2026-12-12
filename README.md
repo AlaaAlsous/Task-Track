@@ -118,6 +118,7 @@ Status visas i UI:t: antal uppgifter totalt, antal klara, samt visualisering av 
 ## Funktioner
 
 - Autentisering: Registrering, inloggning, utloggning via sessionscookies
+- Kom ihåg mig: valfri kryssruta vid inloggning som håller användaren inloggad i upp till 180 dagar (token i tabellen `remember_tokens`)
 - Per-användarlagring: Uppgifter sparas i Neon PostgreSQL
 - CRUD för uppgifter: Skapa, hämta, uppdatera (text, done, deadline, kategori, prioritet), ta bort
 - Deadlines: Varningar för ≤1 dag kvar, ≤1 timme kvar, och utgången deadline (Expired!)
@@ -165,6 +166,10 @@ Autentisering
 - POST /api/auth/login – Loggar in
 - POST /api/auth/logout – Loggar ut
 - GET /api/auth/me – Hämtar inloggad användare
+
+Hälsa
+
+- GET /health – Visar om servern och databasen är igång (`200` eller `503`)
 
 Uppgifter (kräver inloggning)
 
