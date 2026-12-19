@@ -1,5 +1,7 @@
 const express = require("express");
 const session = require("express-session");
+const PgSession = require("connect-pg-simple")(session);
+const { rateLimit } = require("express-rate-limit");
 const bcryptjs = require("bcryptjs");
 const { Pool } = require("pg");
 const dotenv = require("dotenv");
@@ -20,6 +22,7 @@ if (!databaseUrl) {
 }
 
 const db = new Pool({ connectionString: databaseUrl });
+db.on("error", (err) => console.error("Idle database client:", err.message));
 let databaseReady = false;
 
 const app = express();
@@ -28,6 +31,10 @@ const isProd = process.env.NODE_ENV === "production";
 
 app.use(express.static("public"));
 app.use(express.json());
+app.use((req, res, next) => {
+  req.body ??= {};
+  next();
+});
 app.use(cookieParser());
 app.set("trust proxy", 1);
 
@@ -38,8 +45,22 @@ app.get("/health", (req, res) => {
   });
 });
 
+app.use((req, res, next) => {
+  if (!databaseReady) {
+    return res
+      .status(503)
+      .json({ error: "Service unavailable. Database connection pending." });
+  }
+  next();
+});
+
 app.use(
   session({
+    store: new PgSession({
+      pool: db,
+      tableName: "sessions",
+      pruneSessionInterval: 60 * 60 * 24,
+    }),
     name: "sid",
     secret: sessionSecret,
     resave: false,
@@ -55,11 +76,6 @@ app.use(
 
 app.use(async (req, res, next) => {
   try {
-    if (!databaseReady || !db) {
-      return res
-        .status(503)
-        .json({ error: "Service unavailable. Database connection pending." });
-    }
     if (req.session.userId) return next();
 
     const token = req.cookies?.rememberMe;
@@ -67,11 +83,11 @@ app.use(async (req, res, next) => {
 
     const result = await db.query(
       'SELECT "userId" FROM remember_tokens WHERE token = $1 AND "expiresAt" > NOW()',
-      [token],
+      [hashToken(token)],
     );
 
     if (result.rows.length === 0) return next();
-    req.session.userId = result.rows[0].userId;
+    await startSession(req, result.rows[0].userId);
     next();
   } catch (err) {
     console.error("Session middleware error:", err.message);
@@ -81,17 +97,34 @@ app.use(async (req, res, next) => {
 
 app.get("/", (req, res) => res.sendFile("index.html", { root: "public" }));
 
-app.post("/api/auth/register", registerUser);
-app.post("/api/auth/login", loginUser);
+const authLimiter = rateLimit({
+  windowMs: 1000 * 60 * 15,
+  limit: 20,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: "Too many attempts. Please try again later." },
+});
+
+app.post("/api/auth/register", authLimiter, registerUser);
+app.post("/api/auth/login", authLimiter, loginUser);
 app.post("/api/auth/logout", logoutUser);
 app.get("/api/auth/me", getCurrentUser);
 
 app.get("/api/tasks", requireAuth, getTasks);
 app.post("/api/tasks", requireAuth, createTask);
-app.patch("/api/tasks/:id", requireAuth, updateTask);
-app.delete("/api/tasks/:id", requireAuth, deleteTask);
+app.patch("/api/tasks/:id", requireAuth, requireValidTaskId, updateTask);
+app.delete("/api/tasks/:id", requireAuth, requireValidTaskId, deleteTask);
 
 app.use((req, res) => res.status(404).sendFile("404.html", { root: "public" }));
+
+app.use((err, req, res, next) => {
+  if (res.headersSent) return next(err);
+  const status = err.status >= 400 && err.status < 500 ? err.status : 500;
+  if (status === 500) console.error("Unhandled error:", err.message);
+  res.status(status).json({
+    error: status === 500 ? "Internal server error." : "Invalid request.",
+  });
+});
 
 app.listen(port, () => {
   console.log("Server listening on port " + port);
@@ -99,21 +132,19 @@ app.listen(port, () => {
 });
 
 async function connectToDatabase() {
-  for (let i = 0; i < 5; i++) {
+  for (let attempt = 1; !databaseReady; attempt++) {
     try {
-      console.log(`Connecting to Neon PostgreSQL (attempt ${i + 1}/5)...`);
+      console.log(`Connecting to Neon PostgreSQL (attempt ${attempt})...`);
       await db.query("SELECT 1");
       console.log("Connected to PostgreSQL!");
       await initializeDatabase();
       databaseReady = true;
       console.log("Database ready!");
-      return;
     } catch (err) {
-      console.error(`Connection attempt ${i + 1} failed:`, err.message);
-      if (i < 4) await sleep(2000);
+      console.error(`Connection attempt ${attempt} failed:`, err.message);
+      await sleep(Math.min(attempt * 2000, 30000));
     }
   }
-  console.error("All connection attempts failed. Running without database.");
 }
 
 function sleep(ms) {
@@ -133,7 +164,7 @@ async function initializeDatabase() {
       "userId" INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
       "taskText" VARCHAR(100) NOT NULL,
       priority VARCHAR(10) NOT NULL,
-      deadline TIMESTAMP NULL,
+      deadline TIMESTAMPTZ NULL,
       category VARCHAR(20) NOT NULL,
       done BOOLEAN NOT NULL DEFAULT FALSE
     );
@@ -145,11 +176,50 @@ async function initializeDatabase() {
       "expiresAt" TIMESTAMP NOT NULL
     );
 
+    CREATE TABLE IF NOT EXISTS sessions (
+      sid VARCHAR NOT NULL PRIMARY KEY,
+      sess JSON NOT NULL,
+      expire TIMESTAMP(6) NOT NULL
+    );
+
+    UPDATE remember_tokens
+      SET token = 'sha256:' || encode(sha256(convert_to(token, 'UTF8')), 'hex')
+      WHERE token NOT LIKE 'sha256:%';
+
+    DO $$
+    BEGIN
+      IF (
+        SELECT data_type FROM information_schema.columns
+        WHERE table_schema = current_schema()
+          AND table_name = 'tasks' AND column_name = 'deadline'
+      ) = 'timestamp without time zone' THEN
+        ALTER TABLE tasks ALTER COLUMN deadline TYPE TIMESTAMPTZ
+          USING deadline AT TIME ZONE 'Europe/Stockholm';
+      END IF;
+    END $$;
+
     CREATE INDEX IF NOT EXISTS "IX_tasks_userId" ON tasks("userId");
+    CREATE INDEX IF NOT EXISTS "IX_sessions_expire" ON sessions(expire);
     CREATE INDEX IF NOT EXISTS "IX_remember_tokens_token" ON remember_tokens(token);
     CREATE INDEX IF NOT EXISTS "IX_remember_tokens_expiresAt" ON remember_tokens("expiresAt");
   `);
   console.log("Database schema initialized");
+}
+
+function hashToken(token) {
+  return (
+    "sha256:" + crypto.createHash("sha256").update(String(token)).digest("hex")
+  );
+}
+
+function startSession(req, userId) {
+  return new Promise((resolve, reject) => {
+    req.session.regenerate((err) => {
+      if (err) return reject(err);
+      req.session.userId = userId;
+      resolve();
+    });
+  });
 }
 
 function requireAuth(req, res, next) {
@@ -162,10 +232,15 @@ function requireAuth(req, res, next) {
 async function registerUser(req, res) {
   try {
     const { username, password } = req.body;
-    if (!username || !password) {
+    if (typeof username !== "string" || !username.trim() || !password) {
       return res
         .status(400)
         .json({ error: "Username and password are required." });
+    }
+    if (username.length > 50) {
+      return res
+        .status(400)
+        .json({ error: "Username can be at most 50 characters." });
     }
 
     const existing = await db.query(
@@ -183,9 +258,13 @@ async function registerUser(req, res) {
       [username, passwordHash],
     );
 
-    req.session.userId = insert.rows[0].id;
+    await startSession(req, insert.rows[0].id);
     res.status(201).json({ id: insert.rows[0].id, username });
   } catch (err) {
+    const uniqueViolation = "23505";
+    if (err.code === uniqueViolation) {
+      return res.status(409).json({ error: "User already exists." });
+    }
     console.error("registerUser:", err.message);
     res.status(500).json({ error: "Internal server error." });
   }
@@ -194,7 +273,7 @@ async function registerUser(req, res) {
 async function loginUser(req, res) {
   try {
     const { username, password, remember } = req.body;
-    if (!username || !password) {
+    if (typeof username !== "string" || !username.trim() || !password) {
       return res
         .status(400)
         .json({ error: "Username and password are required." });
@@ -219,7 +298,7 @@ async function loginUser(req, res) {
         .json({ error: "Username or password is incorrect." });
     }
 
-    req.session.userId = user.id;
+    await startSession(req, user.id);
 
     if (remember) {
       const token = crypto.randomBytes(32).toString("hex");
@@ -228,7 +307,7 @@ async function loginUser(req, res) {
 
       await db.query(
         'INSERT INTO remember_tokens ("userId", token, "expiresAt") VALUES ($1, $2, $3)',
-        [user.id, token, expires],
+        [user.id, hashToken(token), expires],
       );
 
       res.cookie("rememberMe", token, {
@@ -250,7 +329,9 @@ async function logoutUser(req, res) {
   try {
     const token = req.cookies?.rememberMe;
     if (token) {
-      await db.query("DELETE FROM remember_tokens WHERE token = $1", [token]);
+      await db.query("DELETE FROM remember_tokens WHERE token = $1", [
+        hashToken(token),
+      ]);
       db.query('DELETE FROM remember_tokens WHERE "expiresAt" < NOW()').catch(
         (err) => console.error("Expired remember-token cleanup:", err.message),
       );
@@ -302,11 +383,40 @@ async function getTasks(req, res) {
   }
 }
 
+function isValidDeadline(deadline) {
+  return (
+    typeof deadline === "string" &&
+    /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/.test(
+      deadline,
+    ) &&
+    !isNaN(Date.parse(deadline)) &&
+    new Date(deadline.slice(0, 10)).getUTCDate() ===
+      Number(deadline.slice(8, 10))
+  );
+}
+
+function requireValidTaskId(req, res, next) {
+  const id = Number(req.params.id);
+  const maxPostgresInteger = 2147483647;
+  if (!Number.isInteger(id) || id < 1 || id > maxPostgresInteger) {
+    return res.status(400).json({ error: "Invalid task id." });
+  }
+  next();
+}
+
 async function createTask(req, res) {
   try {
     const { taskText, deadline, priority, category } = req.body;
     if (!taskText || !String(taskText).trim()) {
       return res.status(400).json({ error: "Task text is required." });
+    }
+    if (String(taskText).trim().length > 100) {
+      return res
+        .status(400)
+        .json({ error: "Task text can be at most 100 characters." });
+    }
+    if (deadline && !isValidDeadline(deadline)) {
+      return res.status(400).json({ error: "Invalid deadline." });
     }
 
     const allowedPriorities = new Set(["Low", "Medium", "High"]);
@@ -324,7 +434,7 @@ async function createTask(req, res) {
         req.session.userId,
         String(taskText).trim(),
         allowedPriorities.has(priority) ? priority : "Low",
-        deadline || null,
+        deadline ? new Date(deadline) : null,
         allowedCategories.has(category) ? category : "No Category",
       ],
     );
@@ -365,6 +475,10 @@ async function updateTask(req, res) {
       const trimmed = taskText.trim();
       if (!trimmed)
         return res.status(400).json({ error: "Task text is required." });
+      if (trimmed.length > 100)
+        return res
+          .status(400)
+          .json({ error: "Task text can be at most 100 characters." });
       addUpdate('"taskText"', trimmed);
     }
     if (typeof priority === "string") {
@@ -379,10 +493,9 @@ async function updateTask(req, res) {
       addUpdate("category", val);
     }
     if (deadline !== undefined) {
-      addUpdate(
-        "deadline",
-        deadline === null || deadline === "" ? null : deadline,
-      );
+      if (deadline && !isValidDeadline(deadline))
+        return res.status(400).json({ error: "Invalid deadline." });
+      addUpdate("deadline", deadline ? new Date(deadline) : null);
     }
 
     if (updates.length === 0) return res.json(task);
