@@ -26,12 +26,13 @@ Task Track är en komplett fullstack-applikation för att hantera personliga upp
 
 - **Databas:** Användare och uppgifter lagras i Neon PostgreSQL via `pg`.
 - **Miljövariabler:** `SESSIONSECRET` och `DATABASE_URL` läses från applikationens miljövariabler eller en lokal `.env`-fil.
+- **Säkerhetshuvuden:** `helmet` sätter bland annat en Content Security Policy som bara tillåter skript från den egna domänen.
 - **Deployment:** Applikationen kan driftsättas som en Render Web Service.
 - **Sessions:** Sessionscookies används för autentisering. Sessionerna lagras i PostgreSQL och finns kvar när servern startas om. API:t är uppdelat i auth-endpoints och tasks-endpoints. Frontenden kommunicerar med API:t via fetch-anrop och renderar listor, formulär och notifieringar direkt i DOM.
 
 **Backend-exponering:**
 
-- Autentisering (`/api/auth/*`): Registrering hashar lösenord med bcryptjs (cost 10) och sparar användare i PostgreSQL. Inloggning verifierar hash och sätter en sessionscookie (`sid`). Utloggning tar bort sessionen. Registrering och inloggning är begränsade till totalt 20 försök per 15 minuter och IP-adress. `GET /api/auth/me` returnerar inloggad användare eller `401` om ingen session finns.
+- Autentisering (`/api/auth/*`): Registrering kräver ett lösenord på minst 8 tecken, hashar lösenord med bcryptjs (cost 10) och sparar användare i PostgreSQL. Inloggning verifierar hash och sätter en sessionscookie (`sid`). Utloggning tar bort sessionen. Registrering och inloggning är begränsade till totalt 20 försök per 15 minuter och IP-adress. `GET /api/auth/me` returnerar inloggad användare eller `401` om ingen session finns.
 - Uppgifter (`/api/tasks`): Alla endpoints är skyddade bakom session. Uppgifterna sparas per användare i tabellen `tasks` i PostgreSQL. Skapa (`POST`) kräver minst `taskText`. Uppdatera (`PATCH /:id`) validerar fält: `priority` måste vara en av `Low|Medium|High`, `category` en av `Private|Work|School|No Category`, och `deadline` måste vara en ISO-tid med tidszon (t.ex. `2026-12-20T14:00:00.000Z`) eller `null`. Borttagning (`DELETE /:id`) tar bort uppgiften.
 
 Frontenden (under `public/`) presenterar ett enkelt UI:
@@ -53,6 +54,7 @@ Task-Track/
 ├─ public/
 │  ├─ 404.html
 │  ├─ about.html
+│  ├─ footer.js
 │  ├─ index.html
 │  ├─ index.js
 │  └─ styles.css
