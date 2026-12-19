@@ -945,10 +945,7 @@ main {
 
   .modal-body {
     background-color: #b1a18e;
-  }
-
-  .modal-body p {
-    color: wheat;
+    color: #2d2820;
   }
 
   .modal-body label.remember-container {

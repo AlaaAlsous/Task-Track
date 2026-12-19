@@ -110,8 +110,12 @@ async function checkAuthAndUpdateNav() {
     authLink.onclick = async (e) => {
       e.preventDefault();
       try {
-        await apiFetch("/api/auth/logout", { method: "POST" });
-      } catch {}
+        const res = await apiFetch("/api/auth/logout", { method: "POST" });
+        if (!res.ok) throw new Error("Failed to sign out");
+      } catch {
+        alert("Could not sign out. Please try again.");
+        return;
+      }
       authLink.textContent = "Sign In";
       authLink.onclick = (ev) => {
         ev.preventDefault();
@@ -134,6 +138,7 @@ const sortByPriorityCheckbox = document.getElementById("sortByPriority");
 const sortByCategoryCheckbox = document.getElementById("sortByCategory");
 
 let editingTask = null;
+let renderedTasks = [];
 
 function formatDeadline(deadline) {
   if (!deadline || deadline === "No Deadline") return "No Deadline";
@@ -163,6 +168,7 @@ function toIsoDeadline(localValue) {
 
 function clearTasks() {
   editingTask = null;
+  renderedTasks = [];
   taskList.innerHTML = "";
   document.getElementById("total-tasks").innerText = 0;
   document.getElementById("completed-tasks").innerText = 0;
@@ -173,22 +179,42 @@ function computeDeadlineFlags(task) {
   let oneHourLeft = false;
   let timeIsUp = false;
 
-  if (task.deadline && task.deadline !== "No Deadline") {
+  if (!task.done && task.deadline && task.deadline !== "No Deadline") {
     const deadlineDate = new Date(task.deadline);
     const now = new Date();
     const diffTime = deadlineDate.getTime() - now.getTime();
     const diffDays = diffTime / (1000 * 60 * 60 * 24);
     const diffHours = diffTime / (1000 * 60 * 60);
 
-    if (!task.done) {
-      if (diffDays <= 1 && diffDays > 0) oneDayLeft = true;
-      if (diffHours <= 1 && diffHours > 0) oneHourLeft = true;
-    }
+    if (diffDays <= 1 && diffDays > 0) oneDayLeft = true;
+    if (diffHours <= 1 && diffHours > 0) oneHourLeft = true;
     if (now.getTime() > deadlineDate.getTime()) timeIsUp = true;
   }
 
   return { oneDayLeft, oneHourLeft, timeIsUp };
 }
+
+function updateDeadlineState(listItem, task) {
+  const { oneDayLeft, oneHourLeft, timeIsUp } = computeDeadlineFlags(task);
+  listItem.classList.toggle("one-day-left", oneDayLeft);
+  listItem.classList.toggle("one-hour-left", oneHourLeft);
+  listItem.classList.toggle("time-is-up", timeIsUp);
+
+  const textDiv = listItem.querySelector("div.task-text");
+  if (timeIsUp && textDiv && !textDiv.querySelector(".expired-label")) {
+    const expiredSpan = document.createElement("span");
+    expiredSpan.className = "expired-label";
+    expiredSpan.style.color = "#750000";
+    expiredSpan.textContent = " Expired!";
+    textDiv.appendChild(expiredSpan);
+  }
+}
+
+setInterval(() => {
+  renderedTasks.forEach(({ listItem, task }) =>
+    updateDeadlineState(listItem, task),
+  );
+}, 30000);
 
 async function loadTasks() {
   try {
@@ -237,21 +263,17 @@ async function loadTasks() {
     });
 
     taskList.innerHTML = "";
+    renderedTasks = [];
 
     for (const task of tasks) {
       if (editingTask?.dataset.taskId === String(task.id)) {
         taskList.appendChild(editingTask);
+        renderedTasks.push({ listItem: editingTask, task });
         continue;
       }
 
       const listItem = document.createElement("li");
       listItem.dataset.taskId = task.id;
-
-      const { oneDayLeft, oneHourLeft, timeIsUp } = computeDeadlineFlags(task);
-
-      if (oneDayLeft) listItem.classList.add("one-day-left");
-      if (oneHourLeft) listItem.classList.add("one-hour-left");
-      if (timeIsUp) listItem.classList.add("time-is-up");
 
       const doneCheckbox = document.createElement("input");
       doneCheckbox.type = "checkbox";
@@ -266,13 +288,6 @@ async function loadTasks() {
       const textDiv = document.createElement("div");
       textDiv.className = "task-text";
       textDiv.textContent = task.taskText;
-
-      if (timeIsUp) {
-        const expiredSpan = document.createElement("span");
-        expiredSpan.style.color = "#750000";
-        expiredSpan.textContent = " Expired!";
-        textDiv.appendChild(expiredSpan);
-      }
 
       const deadlineDiv = document.createElement("div");
       deadlineDiv.className = "task-deadline";
@@ -475,7 +490,9 @@ async function loadTasks() {
         };
       };
 
+      updateDeadlineState(listItem, task);
       taskList.appendChild(listItem);
+      renderedTasks.push({ listItem, task });
     }
 
     if (!editingTask?.isConnected) editingTask = null;
@@ -529,6 +546,11 @@ async function doRegisterModal() {
     if (!username || !password) {
       registerErrorModal.textContent =
         "Please enter your username and password.";
+      return;
+    }
+    if (password.length < 8) {
+      registerErrorModal.textContent =
+        "Password must be at least 8 characters.";
       return;
     }
     const res = await apiFetch("/api/auth/register", {
