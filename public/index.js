@@ -147,6 +147,27 @@ function formatDeadline(deadline) {
   );
 }
 
+function toDatetimeLocalValue(deadline) {
+  if (!deadline) return "";
+  const d = new Date(deadline);
+  const pad = (n) => String(n).padStart(2, "0");
+  return (
+    `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}` +
+    `T${pad(d.getHours())}:${pad(d.getMinutes())}`
+  );
+}
+
+function toIsoDeadline(localValue) {
+  return localValue ? new Date(localValue).toISOString() : null;
+}
+
+function clearTasks() {
+  editingTask = null;
+  taskList.innerHTML = "";
+  document.getElementById("total-tasks").innerText = 0;
+  document.getElementById("completed-tasks").innerText = 0;
+}
+
 function computeDeadlineFlags(task) {
   let oneDayLeft = false;
   let oneHourLeft = false;
@@ -173,6 +194,7 @@ async function loadTasks() {
   try {
     const response = await apiFetch("/api/tasks");
     if (response.status === 401) {
+      clearTasks();
       openAuthModal("login");
       return;
     }
@@ -217,7 +239,13 @@ async function loadTasks() {
     taskList.innerHTML = "";
 
     for (const task of tasks) {
+      if (editingTask?.dataset.taskId === String(task.id)) {
+        taskList.appendChild(editingTask);
+        continue;
+      }
+
       const listItem = document.createElement("li");
+      listItem.dataset.taskId = task.id;
 
       const { oneDayLeft, oneHourLeft, timeIsUp } = computeDeadlineFlags(task);
 
@@ -313,9 +341,6 @@ async function loadTasks() {
         confirmBtn.onclick = null;
         cancelBtn.onclick = null;
 
-        const handleEnter = (e) => handleEnterConfirmBtn(e, confirmBtn);
-        deleteModal.addEventListener("keydown", handleEnter);
-
         confirmBtn.onclick = async () => {
           try {
             const response = await apiFetch(`/api/tasks/${task.id}`, {
@@ -333,12 +358,10 @@ async function loadTasks() {
             alert("Could not delete task. Please try again.");
             deleteModal.style.display = "none";
           }
-          deleteModal.removeEventListener("keydown", handleEnter);
         };
 
         cancelBtn.onclick = () => {
           deleteModal.style.display = "none";
-          deleteModal.removeEventListener("keydown", handleEnter);
         };
 
         confirmBtn.focus();
@@ -366,15 +389,12 @@ async function loadTasks() {
         }
 
         editingTask = listItem;
-        const deadlineValue = task.deadline ? task.deadline : "";
+        const deadlineValue = toDatetimeLocalValue(task.deadline);
 
         listItem.innerHTML = `
           <div class="task-id">${task.userTaskNumber ?? task.id}</div>
-          <input id="edit-text" type="text" maxlength="100" style="outline:none;" value="${task.taskText.replace(
-            /"/g,
-            "&quot;",
-          )}" class="task-text" />
-          <input id="edit-deadline" type="datetime-local" value="${deadlineValue || ""}" class="task-deadline" />
+          <input id="edit-text" type="text" maxlength="100" style="outline:none;" class="task-text" />
+          <input id="edit-deadline" type="datetime-local" value="${deadlineValue}" class="task-deadline" />
           <select id="edit-category" class="task-category">
             <option value="Private" ${
               task.category === "Private" ? "selected" : ""
@@ -407,6 +427,7 @@ async function loadTasks() {
         const saveBtn = listItem.querySelector(".saveBtn");
         const cancelBtn = listItem.querySelector(".cancelBtn");
         const editText = listItem.querySelector("#edit-text");
+        editText.value = task.taskText;
         const editDeadline = listItem.querySelector("#edit-deadline");
         const editCategory = listItem.querySelector("#edit-category");
         const editPriority = listItem.querySelector("#edit-priority");
@@ -434,7 +455,7 @@ async function loadTasks() {
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify({
                 taskText: newText,
-                deadline: newDeadline ? newDeadline : null,
+                deadline: toIsoDeadline(newDeadline),
                 category: newCategory,
                 priority: newPriority,
               }),
@@ -456,6 +477,8 @@ async function loadTasks() {
 
       taskList.appendChild(listItem);
     }
+
+    if (!editingTask?.isConnected) editingTask = null;
   } catch {
     alert("Could not load tasks. Please try again.");
   }
@@ -580,7 +603,7 @@ async function addTask() {
       body: JSON.stringify({
         taskText: taskText,
         priority: taskPriority ? taskPriority : "Low",
-        deadline: taskDeadline ? taskDeadline : null,
+        deadline: toIsoDeadline(taskDeadline),
         category: taskCategory ? taskCategory : "No Category",
       }),
     });
@@ -657,20 +680,16 @@ sortByCategoryCheckbox.onchange = () => {
   loadTasks();
 };
 
+let notificationTimer;
+
 function showNotification(message) {
   const notification = document.getElementById("notification");
   notification.innerText = message;
   notification.classList.remove("hide-notification");
-  setTimeout(() => {
+  clearTimeout(notificationTimer);
+  notificationTimer = setTimeout(() => {
     notification.classList.add("hide-notification");
   }, 3000);
-}
-
-function handleEnterConfirmBtn(e, confirmBtn) {
-  if (e.key === "Enter") {
-    e.preventDefault();
-    confirmBtn.click();
-  }
 }
 
 function showSpinner() {
