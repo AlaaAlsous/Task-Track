@@ -27,6 +27,7 @@
     "express": "^5.2.1",
     "express-rate-limit": "^8.7.6",
     "express-session": "^1.18.2",
+    "helmet": "^9.0.0",
     "pg": "^8.23.1"
   },
   "overrides": {

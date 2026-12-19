@@ -2,6 +2,7 @@ const express = require("express");
 const session = require("express-session");
 const PgSession = require("connect-pg-simple")(session);
 const { rateLimit } = require("express-rate-limit");
+const helmet = require("helmet");
 const bcryptjs = require("bcryptjs");
 const { Pool } = require("pg");
 const dotenv = require("dotenv");
@@ -29,6 +30,13 @@ const app = express();
 const port = process.env.PORT || 3000;
 const isProd = process.env.NODE_ENV === "production";
 
+app.use(
+  helmet({
+    contentSecurityPolicy: {
+      directives: { upgradeInsecureRequests: isProd ? [] : null },
+    },
+  }),
+);
 app.use(express.static("public"));
 app.use(express.json());
 app.use((req, res, next) => {
@@ -68,7 +76,7 @@ app.use(
     cookie: {
       httpOnly: true,
       secure: isProd,
-      sameSite: isProd ? "none" : "lax",
+      sameSite: "lax",
       maxAge: 1000 * 60 * 60 * 24 * 7,
     },
   }),
@@ -242,6 +250,11 @@ async function registerUser(req, res) {
         .status(400)
         .json({ error: "Username can be at most 50 characters." });
     }
+    if (typeof password !== "string" || password.length < 8) {
+      return res
+        .status(400)
+        .json({ error: "Password must be at least 8 characters." });
+    }
 
     const existing = await db.query(
       "SELECT id FROM users WHERE LOWER(username) = LOWER($1)",
@@ -303,7 +316,6 @@ async function loginUser(req, res) {
     if (remember) {
       const token = crypto.randomBytes(32).toString("hex");
       const expires = new Date(Date.now() + 1000 * 60 * 60 * 24 * 180);
-      const isProd = process.env.NODE_ENV === "production";
 
       await db.query(
         'INSERT INTO remember_tokens ("userId", token, "expiresAt") VALUES ($1, $2, $3)',
@@ -313,7 +325,7 @@ async function loginUser(req, res) {
       res.cookie("rememberMe", token, {
         httpOnly: true,
         secure: isProd,
-        sameSite: isProd ? "none" : "lax",
+        sameSite: "lax",
         maxAge: 1000 * 60 * 60 * 24 * 180,
       });
     }
