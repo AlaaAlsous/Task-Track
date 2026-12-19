@@ -36,7 +36,7 @@ app.use((req, res, next) => {
   next();
 });
 app.use(cookieParser());
-app.set("trust proxy", 1);
+app.set("trust proxy", 3);
 
 app.get("/health", (req, res) => {
   res.status(databaseReady ? 200 : 503).json({
