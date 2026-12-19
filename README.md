@@ -27,12 +27,12 @@ Task Track är en komplett fullstack-applikation för att hantera personliga upp
 - **Databas:** Användare och uppgifter lagras i Neon PostgreSQL via `pg`.
 - **Miljövariabler:** `SESSIONSECRET` och `DATABASE_URL` läses från applikationens miljövariabler eller en lokal `.env`-fil.
 - **Deployment:** Applikationen kan driftsättas som en Render Web Service.
-- **Sessions:** Sessionscookies används för autentisering. API:t är uppdelat i auth-endpoints och tasks-endpoints. Frontenden kommunicerar med API:t via fetch-anrop och renderar listor, formulär och notifieringar direkt i DOM.
+- **Sessions:** Sessionscookies används för autentisering. Sessionerna lagras i PostgreSQL och finns kvar när servern startas om. API:t är uppdelat i auth-endpoints och tasks-endpoints. Frontenden kommunicerar med API:t via fetch-anrop och renderar listor, formulär och notifieringar direkt i DOM.
 
 **Backend-exponering:**
 
-- Autentisering (`/api/auth/*`): Registrering hashar lösenord med bcryptjs (cost 10) och sparar användare i PostgreSQL. Inloggning verifierar hash och sätter en sessionscookie (`sid`). Utloggning tar bort sessionen. `GET /api/auth/me` returnerar inloggad användare eller `401` om ingen session finns.
-- Uppgifter (`/api/tasks`): Alla endpoints är skyddade bakom session. Uppgifterna sparas per användare i tabellen `tasks` i PostgreSQL. Skapa (`POST`) kräver minst `taskText`. Uppdatera (`PATCH /:id`) validerar fält: `priority` måste vara en av `Low|Medium|High`, `category` en av `Private|Work|School|No Category`, och `deadline` måste följa formatet `YYYY-MM-DDTHH:MM` eller vara `null`. Borttagning (`DELETE /:id`) tar bort uppgiften.
+- Autentisering (`/api/auth/*`): Registrering hashar lösenord med bcryptjs (cost 10) och sparar användare i PostgreSQL. Inloggning verifierar hash och sätter en sessionscookie (`sid`). Utloggning tar bort sessionen. Registrering och inloggning är begränsade till totalt 20 försök per 15 minuter och IP-adress. `GET /api/auth/me` returnerar inloggad användare eller `401` om ingen session finns.
+- Uppgifter (`/api/tasks`): Alla endpoints är skyddade bakom session. Uppgifterna sparas per användare i tabellen `tasks` i PostgreSQL. Skapa (`POST`) kräver minst `taskText`. Uppdatera (`PATCH /:id`) validerar fält: `priority` måste vara en av `Low|Medium|High`, `category` en av `Private|Work|School|No Category`, och `deadline` måste vara en ISO-tid med tidszon (t.ex. `2026-12-20T14:00:00.000Z`) eller `null`. Borttagning (`DELETE /:id`) tar bort uppgiften.
 
 Frontenden (under `public/`) presenterar ett enkelt UI:
 
@@ -118,7 +118,7 @@ Status visas i UI:t: antal uppgifter totalt, antal klara, samt visualisering av 
 ## Funktioner
 
 - Autentisering: Registrering, inloggning, utloggning via sessionscookies
-- Kom ihåg mig: valfri kryssruta vid inloggning som håller användaren inloggad i upp till 180 dagar (token i tabellen `remember_tokens`)
+- Kom ihåg mig: valfri kryssruta vid inloggning som håller användaren inloggad i upp till 180 dagar (hashad token i tabellen `remember_tokens`)
 - Per-användarlagring: Uppgifter sparas i Neon PostgreSQL
 - CRUD för uppgifter: Skapa, hämta, uppdatera (text, done, deadline, kategori, prioritet), ta bort
 - Deadlines: Varningar för ≤1 dag kvar, ≤1 timme kvar, och utgången deadline (Expired!)
@@ -184,7 +184,8 @@ Tabellerna skapas automatiskt vid första körning:
 
 - **users**: `id` (PK), `username` (unik), `passwordHash`
 - **tasks**: `id` (PK), `userId` (FK), `taskText`, `priority`, `deadline`, `category`, `done`
-- **remember_tokens**: `id` (PK), `userId` (FK), `token`, `expiresAt`
+- **remember_tokens**: `id` (PK), `userId` (FK), `token` (SHA-256-hash), `expiresAt`
+- **sessions**: `sid` (PK), `sess`, `expire`
 
 Foreign keys cascade-delete tasks and remember tokens when a user is deleted.
 
