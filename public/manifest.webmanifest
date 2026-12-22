@@ -1,0 +1,25 @@
+{
+  "id": "/",
+  "name": "Task Track",
+  "short_name": "Task Track",
+  "description": "Your personal task manager",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#2d2820",
+  "theme_color": "#4a3f33",
+  "icons": [
+    {
+      "src": "/Assets/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/Assets/favicon.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}
