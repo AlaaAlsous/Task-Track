@@ -57,6 +57,7 @@ Task-Track/
 │  ├─ footer.js
 │  ├─ index.html
 │  ├─ index.js
+│  ├─ manifest.webmanifest
 │  └─ styles.css
 
 ```
