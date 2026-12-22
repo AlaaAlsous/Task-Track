@@ -167,14 +167,14 @@
           <button class="deleteBtn" id="modal-close">X</button>
         </div>
         <div class="modal-body">
-          <div id="login-form">
+          <form id="login-form">
             <label for="modal-login-username">Username</label>
             <input
               id="modal-login-username"
               type="text"
               placeholder="Enter Your Username"
               maxlength="30"
-              autocomplete="off"
+              autocomplete="username"
             />
             <label for="modal-login-password">Password</label>
             <input
@@ -182,29 +182,35 @@
               type="password"
               placeholder="Enter Your Password"
               maxlength="30"
-              autocomplete="off"
+              autocomplete="current-password"
             />
             <label class="remember-container">
               <input type="checkbox" id="remember-me" />
               <span>Remember me</span>
             </label>
             <div class="modal-actions">
-              <button id="modal-login-btn" class="add-task-btn">Sign In</button>
-              <button id="switch-to-register" class="add-task-btn">
+              <button type="button" id="modal-login-btn" class="add-task-btn">
+                Sign In
+              </button>
+              <button
+                type="button"
+                id="switch-to-register"
+                class="add-task-btn"
+              >
                 Register
               </button>
             </div>
             <div class="error" id="modal-login-error"></div>
-          </div>
+          </form>
 
-          <div id="register-form" style="display: none">
+          <form id="register-form" style="display: none">
             <label for="modal-reg-username">Username</label>
             <input
               id="modal-reg-username"
               type="text"
               placeholder="Choose Your Username"
               maxlength="30"
-              autocomplete="off"
+              autocomplete="username"
             />
             <label for="modal-reg-password">Password</label>
             <input
@@ -212,16 +218,22 @@
               type="password"
               placeholder="At Least 8 Characters"
               maxlength="30"
-              autocomplete="off"
+              autocomplete="new-password"
             />
             <div class="modal-actions">
-              <button id="modal-register-btn" class="add-task-btn">
+              <button
+                type="button"
+                id="modal-register-btn"
+                class="add-task-btn"
+              >
                 Create Account
               </button>
-              <button id="switch-to-login" class="add-task-btn">Back</button>
+              <button type="button" id="switch-to-login" class="add-task-btn">
+                Back
+              </button>
             </div>
             <div class="error" id="modal-register-error"></div>
-          </div>
+          </form>
         </div>
       </div>
     </div>
