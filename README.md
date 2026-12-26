@@ -3,7 +3,7 @@
 ![JavaScript](https://img.shields.io/badge/JavaScript-F7DF1E?logo=javascript&logoColor=black)
 ![Node.js](https://img.shields.io/badge/Node.js-43853D?logo=node.js&logoColor=white)
 ![Express](https://img.shields.io/badge/Express-000000?logo=express&logoColor=white)
-![Neon](https://img.shields.io/badge/Neon_PostgreSQL-00E699?logo=neon&logoColor=black)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-4169E1?logo=postgresql&logoColor=white)
 ![HTML5](https://img.shields.io/badge/HTML5-E34F26?logo=html5&logoColor=white)
 ![CSS3](https://img.shields.io/badge/CSS3-1572B6?logo=css3&logoColor=white)
 ![VS Code](https://img.shields.io/badge/VS%20Code-007ACC?logo=visualstudiocode&logoColor=white)
@@ -20,14 +20,14 @@
 
 ## Beskrivning
 
-Task Track är en komplett fullstack-applikation för att hantera personliga uppgifter (to-dos). Backend är byggd i Express (Node.js) och använder Neon PostgreSQL för lagring av användare och uppgifter. Frontend är en ren HTML/CSS/JS-klient som serveras av Express. Systemet stödjer inloggning/utloggning, skapande/redigering/borttagning av uppgifter, markering som klara, sortering, kategorier och deadlines med visuella varningar när 1 dag eller 1 timme återstår.
+Task Track är en komplett fullstack-applikation för att hantera personliga uppgifter (to-dos). Backend är byggd i Express (Node.js) och använder PostgreSQL för lagring av användare och uppgifter. Frontend är en ren HTML/CSS/JS-klient som serveras av Express. Systemet stödjer inloggning/utloggning, skapande/redigering/borttagning av uppgifter, markering som klara, sortering, kategorier och deadlines med visuella varningar när 1 dag eller 1 timme återstår.
 
 **Arkitektur och drift:**
 
-- **Databas:** Användare och uppgifter lagras i Neon PostgreSQL via `pg`.
+- **Databas:** Användare och uppgifter lagras i PostgreSQL via `pg`.
 - **Miljövariabler:** `SESSIONSECRET` och `DATABASE_URL` läses från applikationens miljövariabler eller en lokal `.env`-fil.
 - **Säkerhetshuvuden:** `helmet` sätter bland annat en Content Security Policy som bara tillåter skript från den egna domänen.
-- **Deployment:** Applikationen kan driftsättas som en Render Web Service.
+- **Deployment:** Applikationen kan köras på valfri server med Node.js 22 och PostgreSQL.
 - **Sessions:** Sessionscookies används för autentisering. Sessionerna lagras i PostgreSQL och finns kvar när servern startas om. API:t är uppdelat i auth-endpoints och tasks-endpoints. Frontenden kommunicerar med API:t via fetch-anrop och renderar listor, formulär och notifieringar direkt i DOM.
 
 **Backend-exponering:**
@@ -64,7 +64,7 @@ Task-Track/
 
 ## English Summary
 
-Task Track is a `Node.js` and `Express` app with a static frontend. Users can register/login, then create, edit, delete and mark tasks as done. All data is stored in Neon PostgreSQL. Secrets are managed via environment variables or a local `.env` file.
+Task Track is a `Node.js` and `Express` app with a static frontend. Users can register/login, then create, edit, delete and mark tasks as done. All data is stored in PostgreSQL. Secrets are managed via environment variables or a local `.env` file.
 
 ## Lokal utveckling
 
@@ -72,10 +72,10 @@ För att köra projektet lokalt måste du skapa en `.env`-fil i projektroten med
 
 ```env
 SESSIONSECRET=din-super-hemliga-sträng
-DATABASE_URL=postgresql://USER:PASSWORD@HOST/DATABASE?sslmode=require
+DATABASE_URL=postgresql://USER:PASSWORD@HOST/DATABASE
 ```
 
-Använd Neon connection string som `DATABASE_URL` och en egen lång, slumpmässig `SESSIONSECRET`. Dessa variabler krävs för att backend ska starta lokalt.
+Använd adressen till din PostgreSQL-databas som `DATABASE_URL` (lägg till `?sslmode=require` om databasen kräver SSL) och en egen lång, slumpmässig `SESSIONSECRET`. Dessa variabler krävs för att backend ska starta lokalt.
 
 Run locally:
 
@@ -91,13 +91,14 @@ Or start without nodemon:
 npm start
 ```
 
-**Deploy to Render:**
+**Driftsättning:**
 
-1. Skapa en Web Service från Git-repositoryt och använd `npm install` som build command och `npm start` som start command.
-2. Lägg till följande environment variables i Render:
-   - `DATABASE_URL` – Neon PostgreSQL connection string (inkludera `sslmode=require`)
+1. Använd `npm install` som build command och `npm start` som start command.
+2. Lägg till följande miljövariabler:
+   - `DATABASE_URL` – adressen till PostgreSQL-databasen
    - `SESSIONSECRET` – en lång, slumpmässig sessionsnyckel
-3. Render tillhandahåller `PORT` automatiskt. Sätt `NODE_ENV=production` för säkra sessionscookies.
+   - `NODE_ENV=production` – ger säkra sessionscookies, som kräver HTTPS
+   - `PORT` – valfri, standard är `3000`
 
 ## Huvudmeny
 
@@ -122,7 +123,7 @@ Status visas i UI:t: antal uppgifter totalt, antal klara, samt visualisering av 
 
 - Autentisering: Registrering, inloggning, utloggning via sessionscookies
 - Kom ihåg mig: valfri kryssruta vid inloggning som håller användaren inloggad i upp till 180 dagar (hashad token i tabellen `remember_tokens`)
-- Per-användarlagring: Uppgifter sparas i Neon PostgreSQL
+- Per-användarlagring: Uppgifter sparas i PostgreSQL
 - CRUD för uppgifter: Skapa, hämta, uppdatera (text, done, deadline, kategori, prioritet), ta bort
 - Deadlines: Varningar för ≤1 dag kvar, ≤1 timme kvar, och utgången deadline (Expired!)
 - Sortering och räkning: Antal totalt/klara; sortera efter ID/prioritet/kategori eller deadline
@@ -200,7 +201,6 @@ Alaa Alsous
 
 - Språk: JavaScript
 - Plattform: Node.js / Express; Frontend: HTML/CSS/JS
-- Databas: Neon PostgreSQL
-- Hemligheter: Render environment variables eller lokal `.env`-fil
-- Deployment: Render Web Service
+- Databas: PostgreSQL
+- Hemligheter: Miljövariabler eller lokal `.env`-fil
 - Verktyg: VS Code, Nodemon
