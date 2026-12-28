@@ -204,22 +204,37 @@
           </form>
 
           <form id="register-form" style="display: none">
-            <label for="modal-reg-username">Username</label>
-            <input
-              id="modal-reg-username"
-              type="text"
-              placeholder="Choose Your Username"
-              maxlength="30"
-              autocomplete="username"
-            />
-            <label for="modal-reg-password">Password</label>
-            <input
-              id="modal-reg-password"
-              type="password"
-              placeholder="At Least 8 Characters"
-              maxlength="30"
-              autocomplete="new-password"
-            />
+            <p id="register-closed" style="display: none">
+              New accounts are closed right now.
+            </p>
+            <div id="register-fields">
+              <label for="modal-reg-username">Username</label>
+              <input
+                id="modal-reg-username"
+                type="text"
+                placeholder="Choose Your Username"
+                maxlength="30"
+                autocomplete="username"
+              />
+              <label for="modal-reg-password">Password</label>
+              <input
+                id="modal-reg-password"
+                type="password"
+                placeholder="At Least 8 Characters"
+                maxlength="30"
+                autocomplete="new-password"
+              />
+              <div id="register-code-group" style="display: none">
+                <label for="modal-reg-code">Invite Code</label>
+                <input
+                  id="modal-reg-code"
+                  type="text"
+                  placeholder="Enter Your Invite Code"
+                  maxlength="60"
+                  autocomplete="off"
+                />
+              </div>
+            </div>
             <div class="modal-actions">
               <button
                 type="button"

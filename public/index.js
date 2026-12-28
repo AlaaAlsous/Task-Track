@@ -11,6 +11,8 @@ const loginBtnModal = document.getElementById("modal-login-btn");
 const registerBtnModal = document.getElementById("modal-register-btn");
 const loginErrorModal = document.getElementById("modal-login-error");
 const registerErrorModal = document.getElementById("modal-register-error");
+const registerCodeInput = document.getElementById("modal-reg-code");
+let registration = { codeRequired: false, closed: false };
 const loadingOverlay = document.getElementById("loading-overlay");
 
 async function waitForServerReady() {
@@ -84,8 +86,31 @@ function openAuthModal(mode = "login") {
     loginForm.style.display = "none";
     registerForm.style.display = "block";
     document.getElementById("modal-title").innerText = "Register";
+    loadRegistration();
   }
   authModal.style.display = "flex";
+}
+
+async function loadRegistration() {
+  try {
+    const res = await fetch("/api/auth/registration");
+    if (!res.ok) return;
+    registration = await res.json();
+  } catch {
+    return;
+  }
+
+  const show = (element, isShown) => {
+    element.style.display = isShown ? "" : "none";
+  };
+  show(document.getElementById("register-closed"), registration.closed);
+  show(document.getElementById("register-fields"), !registration.closed);
+  show(
+    document.getElementById("register-code-group"),
+    registration.codeRequired,
+  );
+  show(registerBtnModal, !registration.closed);
+  if (registration.closed) registerErrorModal.textContent = "";
 }
 
 function closeAuthModal() {
@@ -553,18 +578,28 @@ async function doRegisterModal() {
         "Password must be at least 8 characters.";
       return;
     }
+    const code = registration.codeRequired
+      ? registerCodeInput.value.trim()
+      : "";
+    if (registration.codeRequired && !code) {
+      registerErrorModal.textContent = "Please enter your invite code.";
+      return;
+    }
     const res = await apiFetch("/api/auth/register", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ username, password }),
+      body: JSON.stringify({ username, password, code }),
     });
     if (!res.ok) {
       const data = await res
         .json()
         .catch(() => ({ error: "Registration failed" }));
       registerErrorModal.textContent = data.error || "Registration failed";
+      // The setting may have changed while the form was open.
+      if (res.status === 400) loadRegistration();
       return;
     }
+    registerCodeInput.value = "";
     closeAuthModal();
     await checkAuthAndUpdateNav();
     loadTasks();
@@ -579,7 +614,7 @@ registerBtnModal.onclick = doRegisterModal;
 const registerUsernameInput = document.getElementById("modal-reg-username");
 const registerPasswordInput = document.getElementById("modal-reg-password");
 if (registerUsernameInput && registerPasswordInput && registerBtnModal) {
-  [registerUsernameInput, registerPasswordInput].forEach((el) => {
+  [registerUsernameInput, registerPasswordInput, registerCodeInput].forEach((el) => {
     el.addEventListener("keydown", (e) => {
       if (e.key === "Enter") {
         e.preventDefault();
