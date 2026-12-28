@@ -54,6 +54,15 @@ app.use((req, res, next) => {
 app.use(cookieParser());
 app.set("trust proxy", 3);
 
+// Visitors always use https, but the proxy in front of the app reports http.
+// express-session would then leave out its secure cookie.
+if (isProd) {
+  app.use((req, res, next) => {
+    req.headers["x-forwarded-proto"] = "https";
+    next();
+  });
+}
+
 app.get("/health", (req, res) => {
   res.status(databaseReady ? 200 : 503).json({
     status: databaseReady ? "healthy" : "unhealthy",
