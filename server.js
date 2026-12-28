@@ -8,6 +8,14 @@ const { Pool } = require("pg");
 const dotenv = require("dotenv");
 const cookieParser = require("cookie-parser");
 const crypto = require("crypto");
+const { startAdminServer } = require("./admin");
+const {
+  createRegistrationTables,
+  getRegistrationMode,
+  isInviteUsable,
+  addUserWithInvite,
+  addUser,
+} = require("./registration");
 
 dotenv.config();
 
@@ -113,6 +121,7 @@ const authLimiter = rateLimit({
   message: { error: "Too many attempts. Please try again later." },
 });
 
+app.get("/api/auth/registration", getRegistration);
 app.post("/api/auth/register", authLimiter, registerUser);
 app.post("/api/auth/login", authLimiter, loginUser);
 app.post("/api/auth/logout", logoutUser);
@@ -138,6 +147,7 @@ app.listen(port, () => {
   console.log("Server listening on port " + port);
   connectToDatabase();
 });
+startAdminServer(db, () => databaseReady);
 
 async function connectToDatabase() {
   for (let attempt = 1; !databaseReady; attempt++) {
@@ -206,11 +216,16 @@ async function initializeDatabase() {
       END IF;
     END $$;
 
+    -- Accounts from before this column have no known date.
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS "createdAt" TIMESTAMPTZ NULL;
+    ALTER TABLE users ALTER COLUMN "createdAt" SET DEFAULT NOW();
+
     CREATE INDEX IF NOT EXISTS "IX_tasks_userId" ON tasks("userId");
     CREATE INDEX IF NOT EXISTS "IX_sessions_expire" ON sessions(expire);
     CREATE INDEX IF NOT EXISTS "IX_remember_tokens_token" ON remember_tokens(token);
     CREATE INDEX IF NOT EXISTS "IX_remember_tokens_expiresAt" ON remember_tokens("expiresAt");
   `);
+  await createRegistrationTables(db);
   console.log("Database schema initialized");
 }
 
@@ -237,9 +252,32 @@ function requireAuth(req, res, next) {
   next();
 }
 
+async function getRegistration(req, res) {
+  try {
+    const mode = await getRegistrationMode(db);
+    res.json({ codeRequired: mode === "code", closed: mode === "closed" });
+  } catch (err) {
+    console.error("getRegistration:", err.message);
+    res.status(500).json({ error: "Internal server error." });
+  }
+}
+
 async function registerUser(req, res) {
   try {
-    const { username, password } = req.body;
+    const { username, password, code } = req.body;
+    const mode = await getRegistrationMode(db);
+    if (mode === "closed") {
+      return res
+        .status(400)
+        .json({ error: "New accounts are closed right now." });
+    }
+
+    const wrongCode = { error: "The invite code is not correct." };
+    const needsInvite = mode === "code";
+    if (needsInvite && !(await isInviteUsable(db, code))) {
+      return res.status(400).json(wrongCode);
+    }
+
     if (typeof username !== "string" || !username.trim() || !password) {
       return res
         .status(400)
@@ -266,13 +304,13 @@ async function registerUser(req, res) {
     }
 
     const passwordHash = await bcryptjs.hash(String(password), 10);
-    const insert = await db.query(
-      'INSERT INTO users (username, "passwordHash") VALUES ($1, $2) RETURNING id',
-      [username, passwordHash],
-    );
+    const userId = needsInvite
+      ? await addUserWithInvite(db, username, passwordHash, code)
+      : await addUser(db, username, passwordHash);
+    if (userId === null) return res.status(400).json(wrongCode);
 
-    await startSession(req, insert.rows[0].id);
-    res.status(201).json({ id: insert.rows[0].id, username });
+    await startSession(req, userId);
+    res.status(201).json({ id: userId, username });
   } catch (err) {
     const uniqueViolation = "23505";
     if (err.code === uniqueViolation) {

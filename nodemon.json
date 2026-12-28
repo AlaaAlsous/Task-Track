@@ -1,5 +1,5 @@
 {
-  "watch": ["server.js", "public/**/*"],
+  "watch": ["*.js", "public/**/*"],
   "ignore": ["users.json", "Users/*.json"],
   "ext": "js,mjs,cjs,html,css",
   "delay": "300ms"
