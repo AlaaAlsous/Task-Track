@@ -47,9 +47,11 @@ Frontenden (under `public/`) presenterar ett enkelt UI:
 ```text
 
 Task-Track/
+├─ admin.js
 ├─ nodemon.json
 ├─ package.json
 ├─ README.md
+├─ registration.js
 ├─ server.js
 ├─ public/
 │  ├─ 404.html
@@ -99,6 +101,14 @@ npm start
    - `SESSIONSECRET` – en lång, slumpmässig sessionsnyckel
    - `NODE_ENV=production` – ger säkra sessionscookies, som kräver HTTPS
    - `PORT` – valfri, standard är `3000`
+   - `ADMIN_API_KEY` – valfri, nyckeln för App Admin (minst 32 tecken). Utan den är admin-delen avstängd
+
+**Styra appen från App Admin:**
+
+Med `ADMIN_API_KEY` startar en admin-del på port `8090`. Där kan App Admin se antalet konton, öppna eller stänga för nya konton och skapa inbjudningskoder som fungerar en gång i 7 dagar.
+
+- Porten ska bara nås inom serverns interna nätverk. Lägg den aldrig under **Ports Exposes** eller **Port Mappings** i Coolify.
+- Nya konton är öppna för alla tills något annat väljs i App Admin. Valet sparas i databasen.
 
 ## Huvudmeny
 
@@ -166,6 +176,7 @@ npm start
 
 Autentisering
 
+- GET /api/auth/registration – Visar om nya konton är stängda eller kräver en inbjudningskod
 - POST /api/auth/register – Skapar användare och loggar in
 - POST /api/auth/login – Loggar in
 - POST /api/auth/logout – Loggar ut
@@ -186,10 +197,12 @@ Uppgifter (kräver inloggning)
 
 Tabellerna skapas automatiskt vid första körning:
 
-- **users**: `id` (PK), `username` (unik), `passwordHash`
+- **users**: `id` (PK), `username` (unik), `passwordHash`, `createdAt`
 - **tasks**: `id` (PK), `userId` (FK), `taskText`, `priority`, `deadline`, `category`, `done`
 - **remember_tokens**: `id` (PK), `userId` (FK), `token` (SHA-256-hash), `expiresAt`
 - **sessions**: `sid` (PK), `sess`, `expire`
+- **app_settings**: `id` (PK), `registration` (`open`, `code` eller `closed`)
+- **invites**: `id` (PK), `codeHash` (SHA-256-hash), `note`, `createdAt`, `expiresAt`, `usedAt`
 
 Foreign keys cascade-delete tasks and remember tokens when a user is deleted.
 
