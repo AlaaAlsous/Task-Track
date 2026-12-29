@@ -254,11 +254,23 @@ function startSession(req, userId) {
   });
 }
 
-function requireAuth(req, res, next) {
-  if (!req.session.userId) {
-    return res.status(401).json({ error: "The user is not logged in." });
+// A login that was running while App Admin removed the account can leave a session behind.
+async function requireAuth(req, res, next) {
+  try {
+    const { userId } = req.session;
+    const result = userId
+      ? await db.query("SELECT 1 FROM users WHERE id = $1", [userId])
+      : null;
+    if (!result?.rowCount) return sendNotLoggedIn(res);
+    next();
+  } catch (err) {
+    console.error("requireAuth:", err.message);
+    res.status(500).json({ error: "Internal server error." });
   }
-  next();
+}
+
+function sendNotLoggedIn(res) {
+  res.status(401).json({ error: "The user is not logged in." });
 }
 
 async function getRegistration(req, res) {
@@ -409,16 +421,12 @@ async function logoutUser(req, res) {
 
 async function getCurrentUser(req, res) {
   try {
-    if (!req.session.userId) {
-      return res.status(401).json({ error: "The user is not logged in." });
-    }
+    if (!req.session.userId) return sendNotLoggedIn(res);
     const result = await db.query("SELECT id, username FROM users WHERE id = $1", [
       req.session.userId,
     ]);
 
-    if (result.rows.length === 0) {
-      return res.status(401).json({ error: "The user is not logged in." });
-    }
+    if (result.rows.length === 0) return sendNotLoggedIn(res);
     res.json(result.rows[0]);
   } catch (err) {
     console.error("getCurrentUser:", err.message);
@@ -500,6 +508,8 @@ async function createTask(req, res) {
 
     res.status(201).json(insertResult.rows[0]);
   } catch (err) {
+    const foreignKeyViolation = "23503";
+    if (err.code === foreignKeyViolation) return sendNotLoggedIn(res);
     console.error("createTask:", err.message);
     res.status(500).json({ error: "Internal server error." });
   }
@@ -564,6 +574,9 @@ async function updateTask(req, res) {
        WHERE id = $1 AND "userId" = $2 RETURNING *`,
       params,
     );
+    if (updated.rows.length === 0) {
+      return res.status(404).json({ error: "Task not found." });
+    }
     res.json(updated.rows[0]);
   } catch (err) {
     console.error("updateTask:", err.message);
