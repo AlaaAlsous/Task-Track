@@ -72,6 +72,11 @@ async function apiFetch(url, options = {}) {
   }
 }
 
+async function showStorageFull(response) {
+  const data = await response.json().catch(() => ({}));
+  alert(data.error || "Your storage is full. Delete tasks to free space.");
+}
+
 waitForServerReady().then(() => {
   checkAuthAndUpdateNav();
   loadTasks();
@@ -500,6 +505,7 @@ async function loadTasks() {
                 priority: newPriority,
               }),
             });
+            if (response.status === 413) return showStorageFull(response);
             if (!response.ok) throw new Error("Failed to update task");
             showNotification("✏️ Task Updated!");
             editingTask = null;
@@ -665,6 +671,7 @@ async function addTask() {
       }),
     });
 
+    if (response.status === 413) return showStorageFull(response);
     if (!response.ok) throw new Error("Failed to add task");
 
     taskTextInput.value = "";
