@@ -105,10 +105,12 @@ npm start
 
 **Styra appen från App Admin:**
 
-Med `ADMIN_API_KEY` startar en admin-del på port `8090`. Där kan App Admin se antalet konton, öppna eller stänga för nya konton och skapa inbjudningskoder som fungerar en gång i 7 dagar.
+Med `ADMIN_API_KEY` startar en admin-del på port `8090`. Där kan App Admin se antalet konton, öppna eller stänga för nya konton och skapa inbjudningskoder som fungerar en gång i 7 dagar. App Admin kan också visa och ta bort konton.
 
 - Porten ska bara nås inom serverns interna nätverk. Lägg den aldrig under **Ports Exposes** eller **Port Mappings** i Coolify.
 - Nya konton är öppna för alla tills något annat väljs i App Admin. Valet sparas i databasen.
+- Kontolistan visar användarnamnet och när kontot skapades, men aldrig uppgifter eller lösenord. Äldre konton saknar datum.
+- Ett borttaget konto försvinner med alla sina uppgifter och loggas ut direkt på alla enheter. Det går inte att ångra.
 
 ## Huvudmeny
 

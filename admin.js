@@ -10,6 +10,7 @@ const {
 const MIN_KEY_LENGTH = 32;
 const MAX_NOTE_LENGTH = 60;
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+const ACCOUNT_ID = /^[1-9]\d*$/;
 
 // A server of its own inside the app, on a port that the internet cannot reach. App Admin uses it.
 function startAdminServer(db, isDatabaseReady) {
@@ -98,6 +99,26 @@ function createAdminApp(db, key, isDatabaseReady) {
   api.delete("/invites/:id", async (req, res) => {
     if (!UUID.test(req.params.id)) return sendError(res, "not_found", 404);
     await db.query("DELETE FROM invites WHERE id = $1", [req.params.id]);
+    res.status(204).end();
+  });
+
+  api.get("/accounts", async (req, res) => {
+    const result = await db.query(`
+      SELECT id::text, username AS name, "createdAt", NULL AS "storageBytes"
+      FROM users ORDER BY "createdAt" DESC NULLS LAST, id DESC
+    `);
+    res.json(result.rows);
+  });
+
+  api.delete("/accounts/:id", async (req, res) => {
+    if (!ACCOUNT_ID.test(req.params.id)) return sendError(res, "not_found", 404);
+
+    // One statement, so everything is removed or nothing. Foreign keys remove tasks and remember tokens.
+    await db.query(
+      `WITH removed AS (DELETE FROM users WHERE id = $1::text::numeric)
+       DELETE FROM sessions WHERE sess->>'userId' = $1::text`,
+      [req.params.id],
+    );
     res.status(204).end();
   });
 
