@@ -10,12 +10,13 @@ const cookieParser = require("cookie-parser");
 const crypto = require("crypto");
 const { startAdminServer } = require("./admin");
 const {
-  createRegistrationTables,
-  getRegistrationMode,
+  createInvitesTable,
   isInviteUsable,
   addUserWithInvite,
   addUser,
 } = require("./registration");
+const { createSettingsTable, getSettings } = require("./settings");
+const { StorageFullError, saveTask } = require("./storage");
 
 dotenv.config();
 
@@ -234,7 +235,8 @@ async function initializeDatabase() {
     CREATE INDEX IF NOT EXISTS "IX_remember_tokens_token" ON remember_tokens(token);
     CREATE INDEX IF NOT EXISTS "IX_remember_tokens_expiresAt" ON remember_tokens("expiresAt");
   `);
-  await createRegistrationTables(db);
+  await createSettingsTable(db);
+  await createInvitesTable(db);
   console.log("Database schema initialized");
 }
 
@@ -273,9 +275,13 @@ function sendNotLoggedIn(res) {
   res.status(401).json({ error: "The user is not logged in." });
 }
 
+function sendStorageFull(res, err) {
+  res.status(413).json({ error: err.message });
+}
+
 async function getRegistration(req, res) {
   try {
-    const mode = await getRegistrationMode(db);
+    const { registration: mode } = await getSettings(db);
     res.json({ codeRequired: mode === "code", closed: mode === "closed" });
   } catch (err) {
     console.error("getRegistration:", err.message);
@@ -286,7 +292,7 @@ async function getRegistration(req, res) {
 async function registerUser(req, res) {
   try {
     const { username, password, code } = req.body;
-    const mode = await getRegistrationMode(db);
+    const { registration: mode } = await getSettings(db);
     if (mode === "closed") {
       return res
         .status(400)
@@ -494,7 +500,9 @@ async function createTask(req, res) {
       "No Category",
     ]);
 
-    const insertResult = await db.query(
+    const task = await saveTask(
+      db,
+      req.session.userId,
       `INSERT INTO tasks ("userId", "taskText", priority, deadline, category, done)
        VALUES ($1, $2, $3, $4, $5, FALSE) RETURNING *`,
       [
@@ -506,10 +514,11 @@ async function createTask(req, res) {
       ],
     );
 
-    res.status(201).json(insertResult.rows[0]);
+    res.status(201).json(task);
   } catch (err) {
     const foreignKeyViolation = "23503";
     if (err.code === foreignKeyViolation) return sendNotLoggedIn(res);
+    if (err instanceof StorageFullError) return sendStorageFull(res, err);
     console.error("createTask:", err.message);
     res.status(500).json({ error: "Internal server error." });
   }
@@ -569,16 +578,17 @@ async function updateTask(req, res) {
 
     if (updates.length === 0) return res.json(task);
 
-    const updated = await db.query(
+    const updated = await saveTask(
+      db,
+      req.session.userId,
       `UPDATE tasks SET ${updates.join(", ")}
        WHERE id = $1 AND "userId" = $2 RETURNING *`,
       params,
     );
-    if (updated.rows.length === 0) {
-      return res.status(404).json({ error: "Task not found." });
-    }
-    res.json(updated.rows[0]);
+    if (!updated) return res.status(404).json({ error: "Task not found." });
+    res.json(updated);
   } catch (err) {
+    if (err instanceof StorageFullError) return sendStorageFull(res, err);
     console.error("updateTask:", err.message);
     res.status(500).json({ error: "Internal server error." });
   }
