@@ -48,11 +48,14 @@ Frontenden (under `public/`) presenterar ett enkelt UI:
 
 Task-Track/
 ├─ admin.js
+├─ database.js
 ├─ nodemon.json
 ├─ package.json
 ├─ README.md
 ├─ registration.js
 ├─ server.js
+├─ settings.js
+├─ storage.js
 ├─ public/
 │  ├─ 404.html
 │  ├─ about.html
@@ -105,11 +108,12 @@ npm start
 
 **Styra appen från App Admin:**
 
-Med `ADMIN_API_KEY` startar en admin-del på port `8090`. Där kan App Admin se antalet konton, öppna eller stänga för nya konton och skapa inbjudningskoder som fungerar en gång i 7 dagar. App Admin kan också visa och ta bort konton.
+Med `ADMIN_API_KEY` startar en admin-del på port `8090`. Där kan App Admin se antalet konton, öppna eller stänga för nya konton och skapa inbjudningskoder som fungerar en gång i 7 dagar. App Admin kan också visa och ta bort konton och ändra gränserna för lagring.
 
 - Porten ska bara nås inom serverns interna nätverk. Lägg den aldrig under **Ports Exposes** eller **Port Mappings** i Coolify.
 - Nya konton är öppna för alla tills något annat väljs i App Admin. Valet sparas i databasen.
-- Kontolistan visar användarnamnet och när kontot skapades, men aldrig uppgifter eller lösenord. Äldre konton saknar datum.
+- Uppgifterna får ta högst 50 MB per användare och 5 GB för hela appen, tills något annat väljs i App Admin. Bara själva uppgifterna räknas. När det är fullt går det att läsa, bocka av och ta bort uppgifter, men inte att spara mer. En sänkt gräns raderar inget.
+- Kontolistan visar användarnamnet, när kontot skapades och hur mycket det sparar, men aldrig uppgifter eller lösenord. Äldre konton saknar datum.
 - Ett borttaget konto försvinner med alla sina uppgifter och loggas ut direkt på alla enheter. Det går inte att ångra.
 
 ## Huvudmeny
@@ -203,7 +207,7 @@ Tabellerna skapas automatiskt vid första körning:
 - **tasks**: `id` (PK), `userId` (FK), `taskText`, `priority`, `deadline`, `category`, `done`
 - **remember_tokens**: `id` (PK), `userId` (FK), `token` (SHA-256-hash), `expiresAt`
 - **sessions**: `sid` (PK), `sess`, `expire`
-- **app_settings**: `id` (PK), `registration` (`open`, `code` eller `closed`)
+- **app_settings**: `id` (PK), `registration` (`open`, `code` eller `closed`), `storagePerUserBytes`, `storageTotalBytes`
 - **invites**: `id` (PK), `codeHash` (SHA-256-hash), `note`, `createdAt`, `expiresAt`, `usedAt`
 
 Foreign keys cascade-delete tasks and remember tokens when a user is deleted.
