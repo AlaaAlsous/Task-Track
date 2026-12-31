@@ -67,10 +67,6 @@ Task-Track/
 
 ```
 
-## English Summary
-
-Task Track is a `Node.js` and `Express` app with a static frontend. Users can register/login, then create, edit, delete and mark tasks as done. All data is stored in PostgreSQL. Secrets are managed via environment variables or a local `.env` file.
-
 ## Lokal utveckling
 
 För att köra projektet lokalt måste du skapa en `.env`-fil i projektroten med följande innehåll:
@@ -81,20 +77,6 @@ DATABASE_URL=postgresql://USER:PASSWORD@HOST/DATABASE
 ```
 
 Använd adressen till din PostgreSQL-databas som `DATABASE_URL` (lägg till `?sslmode=require` om databasen kräver SSL) och en egen lång, slumpmässig `SESSIONSECRET`. Dessa variabler krävs för att backend ska starta lokalt.
-
-Run locally:
-
-```bash
-cd Task-Track
-npm install
-npm run dev
-```
-
-Or start without nodemon:
-
-```bash
-npm start
-```
 
 **Driftsättning:**
 
@@ -211,6 +193,24 @@ Tabellerna skapas automatiskt vid första körning:
 - **invites**: `id` (PK), `codeHash` (SHA-256-hash), `note`, `createdAt`, `expiresAt`, `usedAt`
 
 Foreign keys cascade-delete tasks and remember tokens when a user is deleted.
+
+## English Summary
+
+Task Track is a `Node.js` and `Express` app with a static frontend. Users can register/login, then create, edit, delete and mark tasks as done. All data is stored in PostgreSQL. Secrets are managed via environment variables or a local `.env` file.
+
+Run locally:
+
+```bash
+cd Task-Track
+npm install
+npm run dev
+```
+
+Or start without nodemon:
+
+```bash
+npm start
+```
 
 ## Utvecklare
 
